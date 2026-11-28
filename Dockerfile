@@ -18,6 +18,7 @@ ENV HOST=0.0.0.0
 ENV PORT=8787
 
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/dist-ssr ./dist-ssr
 COPY --from=build /app/server ./server
 
 EXPOSE 8787

@@ -10,7 +10,8 @@ type StatCounterProps = {
 export function StatCounter({ value, suffix = "", label }: StatCounterProps) {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, margin: "-60px" });
-  const [count, setCount] = useState(0);
+  // Starts at the real value so the server HTML shows real numbers; the count-up runs once in view.
+  const [count, setCount] = useState(value);
 
   useEffect(() => {
     if (!inView) return;

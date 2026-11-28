@@ -5,19 +5,22 @@ import { Reveal } from "../components/Reveal";
 import { Seo } from "../components/Seo";
 import { caseStudies as seededCaseStudies, type CaseStudy } from "../data/content";
 import { getBackendCaseStudies } from "../utils/api";
+import { useInitialData } from "../utils/renderContext";
 
 export function CaseStudies() {
   const [filter, setFilter] = useState("All");
-  const [caseStudies, setCaseStudies] = useState<CaseStudy[]>(seededCaseStudies);
+  const initialStudies = useInitialData().caseStudies;
+  const [caseStudies, setCaseStudies] = useState<CaseStudy[]>(initialStudies ?? seededCaseStudies);
   const filtersRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
 
   useEffect(() => {
+    if (initialStudies) return;
     getBackendCaseStudies("Published")
       .then((backendStudies) => setCaseStudies(backendStudies))
       .catch(() => undefined);
-  }, []);
+  }, [initialStudies]);
 
   const areas = useMemo(() => ["All", ...new Set(caseStudies.map((study) => study.practiceArea))], [caseStudies]);
   const visible = filter === "All" ? caseStudies : caseStudies.filter((study) => study.practiceArea === filter);

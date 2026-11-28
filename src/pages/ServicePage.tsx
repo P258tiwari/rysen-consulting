@@ -1,16 +1,17 @@
-import { Navigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { ButtonLink } from "../components/ButtonLink";
 import { CaseStudyCard } from "../components/CaseStudyCard";
 import { Reveal } from "../components/Reveal";
 import { SectionHeader } from "../components/SectionHeader";
 import { Seo } from "../components/Seo";
 import { caseStudies, leadershipSteps, services } from "../data/content";
+import { NotFound } from "./NotFound";
 
 export function ServicePage() {
   const { slug } = useParams();
   const service = services.find((item) => item.slug === slug);
 
-  if (!service) return <Navigate to="/404" replace />;
+  if (!service) return <NotFound />;
 
   const Icon = service.icon;
   const study = caseStudies.find((item) => item.practiceArea === service.title);

@@ -1,10 +1,10 @@
 import { createServer } from "node:http";
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
-import { dirname, extname, resolve } from "node:path";
+import { dirname, extname, resolve, sep } from "node:path";
 import { loadEnvFile } from "node:process";
 import { promisify } from "node:util";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzip } from "node:zlib";
 import { defaultCaseStudies } from "./seed-case-studies.js";
 import { defaultBlogs } from "./seed-blogs.js";
@@ -139,10 +139,14 @@ async function serveSitemap(response) {
     "/", "/about", "/services", "/services/leadership-development", "/services/executive-presence-influence",
     "/services/executive-coaching", "/services/ai-future-skills", "/services/talent-strategy-organisational-effectiveness",
     "/services/culture-deib-change", "/case-studies", "/testimonials", "/book-speaking", "/resources", "/contact",
+    "/privacy-policy", "/terms-of-service",
   ];
+  // Static pages only change when the site is rebuilt, so the build time is their honest last-modified date.
+  const builtAt = await stat(resolve(distributionDirectory, "index.html")).then((file) => file.mtime.toISOString(), () => new Date().toISOString());
   const entries = [
-    ...staticPaths.map((path) => ({ path, updatedAt: "" })),
-    ...database.blogs.filter((blog) => blog.status === "Published").map((blog) => ({ path: `/resources/${blog.slug}`, updatedAt: blog.updatedAt })),
+    ...staticPaths.map((path) => ({ path, updatedAt: builtAt })),
+    ...database.caseStudies.filter((study) => study.status === "Published").map((study) => ({ path: `/case-studies/${study.slug || study.id}`, updatedAt: study.updatedAt || builtAt })),
+    ...database.blogs.filter((blog) => blog.status === "Published").map((blog) => ({ path: `/resources/${blog.slug}`, updatedAt: blog.updatedAt || builtAt })),
   ];
   const urls = entries.map((entry) => {
     const lastModified = entry.updatedAt ? `<lastmod>${escapeXml(String(entry.updatedAt).slice(0, 10))}</lastmod>` : "";
@@ -546,7 +550,11 @@ async function handleApi(request, response, url) {
       if (error) return sendJson(response, 400, { error });
       const created = await updateDatabase((database) => {
         const timestamp = new Date().toISOString();
-        const record = { ...study, id: `case-${randomUUID()}`, createdAt: timestamp, updatedAt: timestamp, source: "admin" };
+        const id = `case-${randomUUID()}`;
+        // The slug is fixed at creation so the public URL survives later title edits.
+        const baseSlug = slugify(study.title) || id;
+        const slug = database.caseStudies.some((item) => (item.slug || item.id) === baseSlug) ? `${baseSlug}-${id.slice(5, 13)}` : baseSlug;
+        const record = { ...study, id, slug, createdAt: timestamp, updatedAt: timestamp, source: "admin" };
         database.caseStudies.unshift(record);
         return record;
       });
@@ -692,40 +700,81 @@ const contentTypes = {
   ".json": "application/json; charset=utf-8",
   ".png": "image/png",
   ".svg": "image/svg+xml",
+  ".txt": "text/plain; charset=utf-8",
   ".webp": "image/webp",
+  ".xml": "application/xml; charset=utf-8",
 };
+
+async function sendFile(request, response, statusCode, content, extension, requestedPath, extraHeaders = {}) {
+  const compressible = [".css", ".html", ".js", ".json", ".svg", ".txt", ".xml"].includes(extension);
+  const useGzip = compressible && content.length > 1024 && String(request.headers["accept-encoding"] || "").includes("gzip");
+  const body = useGzip ? await gzipAsync(content) : content;
+  const isVersionedAsset = requestedPath.startsWith("/assets/") && [".css", ".js"].includes(extension) && /-[A-Za-z0-9_-]{8,}\./.test(requestedPath);
+  const cacheControl = extension === ".html" ? "no-cache" : isVersionedAsset ? "public, max-age=31536000, immutable" : requestedPath.startsWith("/assets/") ? "public, max-age=604800" : "public, max-age=3600";
+  const headers = {
+    "Content-Type": contentTypes[extension] || "application/octet-stream",
+    "Cache-Control": cacheControl,
+    "Vary": "Accept-Encoding",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    ...extraHeaders,
+  };
+  if (useGzip) headers["Content-Encoding"] = "gzip";
+  response.writeHead(statusCode, headers);
+  response.end(body);
+}
+
+// Built by `vite build --ssr`. If it is missing, pages fall back to client-only rendering.
+let serverRenderer;
+function loadServerRenderer() {
+  serverRenderer ??= import(pathToFileURL(resolve(projectDirectory, "dist-ssr", "entry-server.js")).href).catch((error) => {
+    console.error("Server rendering is unavailable, so pages will render in the browser only:", error.message);
+    return null;
+  });
+  return serverRenderer;
+}
+
+// Published content each page needs for its first render. The page embeds it so the browser render matches.
+async function pageData(pathname) {
+  const database = await readDatabase();
+  const data = {};
+  if (pathname === "/" || pathname.startsWith("/case-studies")) data.caseStudies = database.caseStudies.filter((study) => study.status === "Published");
+  // ponytail: embeds every published article; send only the requested one if the archive grows to hundreds.
+  if (pathname.startsWith("/resources")) data.blogs = database.blogs.filter((blog) => blog.status === "Published");
+  return data;
+}
+
+async function servePage(request, response, url) {
+  const template = await readFile(resolve(distributionDirectory, "index.html"), "utf8");
+  const isAdminPage = url.pathname === "/admin" || url.pathname.startsWith("/admin/");
+  if (isAdminPage) return sendFile(request, response, 200, Buffer.from(template), ".html", url.pathname, { "X-Robots-Tag": "noindex, nofollow" });
+  const renderer = await loadServerRenderer();
+  if (!renderer) return sendFile(request, response, 200, Buffer.from(template), ".html", url.pathname);
+  try {
+    const data = await pageData(url.pathname);
+    const page = await renderer.render(url.pathname + url.search, data);
+    const dataScript = `<script type="application/json" id="rysen-data">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
+    // Function replacements keep "$" sequences in page content from being read as replace patterns.
+    const html = template
+      .replace(/<!--app-head-->[\s\S]*?<!--\/app-head-->/, () => page.head)
+      .replace('<div id="root"></div>', () => `<div id="root">${page.html}</div>${dataScript}`);
+    return sendFile(request, response, page.status, Buffer.from(html), ".html", url.pathname);
+  } catch (error) {
+    console.error(`Server rendering failed for ${url.pathname}:`, error);
+    return sendFile(request, response, 200, Buffer.from(template), ".html", url.pathname);
+  }
+}
 
 async function serveFrontend(request, response, url) {
   const requestedPath = decodeURIComponent(url.pathname);
-  const candidate = resolve(distributionDirectory, `.${requestedPath}`);
-  const safeCandidate = candidate.startsWith(distributionDirectory) ? candidate : resolve(distributionDirectory, "index.html");
-  let filePath = safeCandidate;
+  const filePath = resolve(distributionDirectory, `.${requestedPath}`);
+  const isPublicFile = filePath.startsWith(distributionDirectory + sep) && filePath !== resolve(distributionDirectory, "index.html")
+    && await stat(filePath).then((file) => file.isFile(), () => false);
   try {
-    const fileStats = await stat(filePath);
-    if (fileStats.isDirectory()) filePath = resolve(filePath, "index.html");
-  } catch {
-    filePath = resolve(distributionDirectory, "index.html");
-  }
-  try {
-    const content = await readFile(filePath);
-    const extension = extname(filePath).toLowerCase();
-    const compressible = [".css", ".html", ".js", ".json", ".svg", ".txt", ".xml"].includes(extension);
-    const useGzip = compressible && content.length > 1024 && String(request.headers["accept-encoding"] || "").includes("gzip");
-    const body = useGzip ? await gzipAsync(content) : content;
-    const isVersionedAsset = requestedPath.startsWith("/assets/") && [".css", ".js"].includes(extension) && /-[A-Za-z0-9_-]{8,}\./.test(requestedPath);
-    const cacheControl = extension === ".html" ? "no-cache" : isVersionedAsset ? "public, max-age=31536000, immutable" : requestedPath.startsWith("/assets/") ? "public, max-age=604800" : "public, max-age=3600";
-    const headers = {
-      "Content-Type": contentTypes[extension] || "application/octet-stream",
-      "Cache-Control": cacheControl,
-      "Vary": "Accept-Encoding",
-      "X-Content-Type-Options": "nosniff",
-      "X-Frame-Options": "SAMEORIGIN",
-      "Referrer-Policy": "strict-origin-when-cross-origin",
-      "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-    };
-    if (useGzip) headers["Content-Encoding"] = "gzip";
-    response.writeHead(200, headers);
-    response.end(body);
+    if (!isPublicFile) return await servePage(request, response, url);
+    await sendFile(request, response, 200, await readFile(filePath), extname(filePath).toLowerCase(), requestedPath);
   } catch {
     sendJson(response, 503, { error: "Frontend build not found. Run npm run build first." });
   }

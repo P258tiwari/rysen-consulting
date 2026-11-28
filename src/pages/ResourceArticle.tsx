@@ -12,12 +12,15 @@ import {
   UserRound,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { ButtonLink } from "../components/ButtonLink";
 import { NewsletterSignup } from "../components/NewsletterSignup";
 import { Reveal } from "../components/Reveal";
 import { Seo } from "../components/Seo";
 import { getBackendBlog, getBackendBlogs } from "../utils/api";
+import { SITE_URL, useInitialData } from "../utils/renderContext";
+import { sanitizeArticleHtml } from "../utils/sanitizeHtml";
+import { NotFound } from "./NotFound";
 import { articleBodyToHtml, getAllArticles, getResourceImagePosition, type ResourceArticle } from "../utils/resourceStore";
 
 function getVideoEmbedUrl(url: string) {
@@ -52,14 +55,21 @@ function deduplicateArticles(articles: ResourceArticle[]) {
 
 export function ResourceArticle() {
   const { slug } = useParams();
+  // Server-embedded articles are authoritative; local seed articles are only a fallback when the API is down.
+  const initialBlogs = useInitialData().blogs;
   const fallbackArticles = useMemo(() => getAllArticles().filter((item) => item.status === "Published"), []);
-  const [article, setArticle] = useState<ResourceArticle | undefined>(() => fallbackArticles.find((item) => item.slug === slug));
-  const [articles, setArticles] = useState<ResourceArticle[]>(fallbackArticles);
-  const [loading, setLoading] = useState(!article);
+  const [article, setArticle] = useState<ResourceArticle | undefined>(() => initialBlogs?.find((item) => item.slug === slug));
+  const [articles, setArticles] = useState<ResourceArticle[]>(initialBlogs ?? fallbackArticles);
+  const [loading, setLoading] = useState(!article && !initialBlogs);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!slug) {
+      setLoading(false);
+      return;
+    }
+    if (initialBlogs) {
+      setArticle(initialBlogs.find((item) => item.slug === slug));
       setLoading(false);
       return;
     }
@@ -73,24 +83,28 @@ export function ResourceArticle() {
         if (articlesResult.status === "fulfilled") setArticles(deduplicateArticles(articlesResult.value));
       })
       .finally(() => setLoading(false));
-  }, [fallbackArticles, slug]);
+  }, [fallbackArticles, initialBlogs, slug]);
 
   if (loading) {
     return <div className="grid min-h-[50vh] place-items-center bg-white font-semibold text-rysen-charcoal/60">Loading article…</div>;
   }
 
-  if (!article) return <Navigate to="/404" replace />;
+  if (!article) return <NotFound />;
 
   const embedUrl = getVideoEmbedUrl(article.videoUrl);
-  const safeBody = DOMPurify.sanitize(articleBodyToHtml(article.body), {
-    ALLOWED_TAGS: ["p", "br", "h2", "h3", "strong", "b", "em", "i", "u", "ul", "ol", "li", "blockquote", "a"],
-    ALLOWED_ATTR: ["href", "target", "rel"],
-  });
+  const bodyHtml = articleBodyToHtml(article.body);
+  const safeBody = typeof window === "undefined"
+    ? sanitizeArticleHtml(bodyHtml)
+    : DOMPurify.sanitize(bodyHtml, {
+        ALLOWED_TAGS: ["p", "br", "h2", "h3", "strong", "b", "em", "i", "u", "ul", "ol", "li", "blockquote", "a"],
+        ALLOWED_ATTR: ["href", "target", "rel"],
+      });
   const recommended = articles
     .filter((item) => item.slug !== article.slug)
     .sort((left, right) => Number(right.category === article.category) - Number(left.category === article.category))
     .slice(0, 3);
-  const pageUrl = typeof window === "undefined" ? "" : window.location.href;
+  const pageUrl = `${SITE_URL}/resources/${article.slug}`;
+  const publishedTime = /^\d{4}-\d{2}-\d{2}/.test(article.date) ? article.date : article.createdAt;
   const encodedUrl = encodeURIComponent(pageUrl);
   const encodedTitle = encodeURIComponent(article.title);
   const shareTitle = article.title;
@@ -112,7 +126,7 @@ export function ResourceArticle() {
 
   return (
     <>
-      <Seo title={article.seoTitle || article.title} description={article.seoDescription || article.excerpt} path={`/resources/${article.slug}`} image={article.ogImage || article.featuredImage} />
+      <Seo title={article.seoTitle || article.title} description={article.seoDescription || article.excerpt} path={`/resources/${article.slug}`} image={article.ogImage || article.featuredImage} article={{ publishedTime, modifiedTime: article.updatedAt, author: article.author, section: article.category }} />
       <section className="page-hero">
         <div className="mx-auto grid max-w-7xl items-end gap-10 px-4 py-20 sm:px-6 lg:grid-cols-[1fr_0.9fr] lg:px-8">
           <Reveal>

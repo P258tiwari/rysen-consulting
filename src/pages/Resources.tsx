@@ -5,34 +5,21 @@ import { Reveal } from "../components/Reveal";
 import { SectionHeader } from "../components/SectionHeader";
 import { Seo } from "../components/Seo";
 import { getBackendBlogs } from "../utils/api";
-import { getAllArticles, getAllCategories, getResourceImagePosition, type ResourceArticle, type ResourceCategory } from "../utils/resourceStore";
+import { useInitialData } from "../utils/renderContext";
+import { getAllArticles, getResourceImagePosition, type ResourceArticle } from "../utils/resourceStore";
 
 export function Resources() {
-  const [articles, setArticles] = useState<ResourceArticle[]>([]);
-  const [categories, setCategories] = useState<ResourceCategory[]>([]);
+  const initialBlogs = useInitialData().blogs;
+  const [articles, setArticles] = useState<ResourceArticle[]>(initialBlogs ?? []);
   const [activeCategory, setActiveCategory] = useState("All");
 
   useEffect(() => {
-    const localArticles = getAllArticles().filter((article) => article.status === "Published");
-    setArticles(localArticles);
-    setCategories(getAllCategories());
-    getBackendBlogs("Published")
-      .then((backendArticles) => {
-        setArticles(backendArticles);
-        setCategories(backendArticles.reduce<ResourceCategory[]>((items, article) => {
-          if (!article.category || items.some((category) => category.name === article.category)) return items;
-          items.push({
-            id: article.categoryId || `backend-category-${article.category}`,
-            name: article.category,
-            slug: article.category.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-            description: `${article.category} insights from RYSEN.`,
-            createdAt: article.createdAt,
-          });
-          return items;
-        }, []));
-      })
-      .catch(() => undefined);
-  }, []);
+    if (initialBlogs) return;
+    setArticles(getAllArticles().filter((article) => article.status === "Published"));
+    getBackendBlogs("Published").then(setArticles).catch(() => undefined);
+  }, [initialBlogs]);
+
+  const categories = useMemo(() => [...new Set(articles.map((article) => article.category).filter(Boolean))], [articles]);
 
   const visibleArticles = useMemo(() => {
     if (activeCategory === "All") return articles;
@@ -60,7 +47,7 @@ export function Resources() {
             <SectionHeader eyebrow="Insights" title="Practical thinking for leadership moments that matter." />
           </Reveal>
           <div className="mt-8 flex gap-2 overflow-x-auto pb-2">
-            {["All", ...categories.map((category) => category.name)].map((category) => (
+            {["All", ...categories].map((category) => (
               <button
                 key={category}
                 onClick={() => setActiveCategory(category)}

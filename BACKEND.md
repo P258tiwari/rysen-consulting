@@ -30,7 +30,7 @@ npm run build
 npm start
 ```
 
-The production server exposes the API and serves the built React application from the same origin. Set `PORT` to change the default production port (`8787`) and `HOST` when the hosting platform requires a specific bind address. Production defaults to `0.0.0.0`.
+The production server exposes the API and serves the built React application from the same origin. Public pages are rendered on the server, so search engines get full HTML, each page's own title, description, canonical URL and structured data, and a real `404` status for missing pages. `npm run build` writes the browser bundle to `dist/` and the server renderer to `dist-ssr/`. Deploy both. If `dist-ssr/` is missing, pages still work but fall back to browser-only rendering. After deploying, run `SEO_BASE_URL=https://www.rysenconsulting.com npm run test:seo` to check the live HTML. Set `PORT` to change the default production port (`8787`) and `HOST` when the hosting platform requires a specific bind address. Production defaults to `0.0.0.0`.
 
 Required production environment:
 

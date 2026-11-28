@@ -5,7 +5,7 @@ import { Seo } from "../components/Seo";
 export function NotFound() {
   return (
     <>
-      <Seo title="Page Not Found" description="The requested RYSEN page could not be found." path="/404" />
+      <Seo title="Page Not Found" description="The requested RYSEN page could not be found." path="/404" notFound />
       <section className="section bg-rysen-ink text-white">
         <div className="mx-auto max-w-4xl px-4 py-20 text-center sm:px-6 lg:px-8">
           <Reveal>

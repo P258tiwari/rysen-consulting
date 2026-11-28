@@ -13,11 +13,12 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 export function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [servicesOpen, setServicesOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(() => window.scrollY > 8);
+  const [scrolled, setScrolled] = useState(false);
   const { pathname } = useLocation();
 
   useEffect(() => {
     const updateScrolled = () => setScrolled(window.scrollY > 8);
+    updateScrolled();
     window.addEventListener("scroll", updateScrolled, { passive: true });
     return () => window.removeEventListener("scroll", updateScrolled);
   }, []);

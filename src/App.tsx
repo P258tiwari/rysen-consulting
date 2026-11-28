@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router-dom";
 
 const Layout = lazy(() => import("./components/Layout").then((module) => ({ default: module.Layout })));
 const AdminLayout = lazy(() => import("./components/AdminLayout").then((module) => ({ default: module.AdminLayout })));
@@ -15,6 +15,7 @@ const AdminDashboard = lazy(() => import("./pages/AdminDashboard").then((module)
 const AdminLogin = lazy(() => import("./pages/AdminLogin").then((module) => ({ default: module.AdminLogin })));
 const BookSpeaking = lazy(() => import("./pages/BookSpeaking").then((module) => ({ default: module.BookSpeaking })));
 const CaseStudies = lazy(() => import("./pages/CaseStudies").then((module) => ({ default: module.CaseStudies })));
+const CaseStudyDetail = lazy(() => import("./pages/CaseStudyDetail").then((module) => ({ default: module.CaseStudyDetail })));
 const Contact = lazy(() => import("./pages/Contact").then((module) => ({ default: module.Contact })));
 const Home = lazy(() => import("./pages/Home").then((module) => ({ default: module.Home })));
 const NotFound = lazy(() => import("./pages/NotFound").then((module) => ({ default: module.NotFound })));
@@ -53,6 +54,7 @@ export default function App() {
           <Route path="/services" element={<ServicesOverview />} />
           <Route path="/services/:slug" element={<ServicePage />} />
           <Route path="/case-studies" element={<CaseStudies />} />
+          <Route path="/case-studies/:slug" element={<CaseStudyDetail />} />
           <Route path="/testimonials" element={<Testimonials />} />
           <Route path="/book-speaking" element={<BookSpeaking />} />
           <Route path="/resources" element={<Resources />} />
@@ -61,7 +63,7 @@ export default function App() {
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/terms-of-service" element={<TermsOfService />} />
           <Route path="/404" element={<NotFound />} />
-          <Route path="*" element={<Navigate to="/404" replace />} />
+          <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
     </Suspense>

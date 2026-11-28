@@ -16,22 +16,25 @@ import {
   type CaseStudy,
 } from "../data/content";
 import { getBackendCaseStudies } from "../utils/api";
+import { useInitialData } from "../utils/renderContext";
 import { clientLogos as trustedLogos } from "../data/clientLogos";
 
 export function Home() {
-  const [featuredCaseStudies, setFeaturedCaseStudies] = useState<CaseStudy[]>(seededCaseStudies);
+  const initialStudies = useInitialData().caseStudies;
+  const [featuredCaseStudies, setFeaturedCaseStudies] = useState<CaseStudy[]>(initialStudies ?? seededCaseStudies);
 
   useEffect(() => {
+    if (initialStudies) return;
     getBackendCaseStudies("Published")
       .then((backendStudies) => setFeaturedCaseStudies(backendStudies))
       .catch(() => undefined);
-  }, []);
+  }, [initialStudies]);
 
   return (
     <>
       <Seo
-        title="Building leaders who rise"
-        description="RYSEN Leadership and Consulting partners with organisations to develop future-ready leaders, strengthen executive presence, transform culture, and unlock performance."
+        title="Leadership Development & Executive Coaching"
+        description="RYSEN partners with organisations to develop future-ready leaders, strengthen executive presence, transform culture, and unlock sustainable performance."
       />
       <section className="relative overflow-hidden bg-rysen-ivory">
         <div className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-white/80 to-transparent" />

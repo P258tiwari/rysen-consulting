@@ -33,6 +33,7 @@ export type Service = {
 
 export type CaseStudy = {
   id: string;
+  slug?: string;
   title: string;
   practiceArea: string;
   challenge: string[];
